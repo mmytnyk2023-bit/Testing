@@ -1,0 +1,54 @@
+name: Lab 5 - Flask API
+on:
+  workflow_dispatch:
+    inputs:
+      check_api:
+        description: Check GET /tasks
+        type: boolean
+        default: false
+  schedule:
+    - cron: '51 22 * * 5' # Friday UTC, Saturday 00:51 in Kyiv in winter
+
+permissions:
+  contents: read
+
+jobs:
+  program:
+    name: Run lab4 application
+    if: github.event_name == 'workflow_dispatch' || github.run_number <= 2
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: lab4
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.13'
+      - run: python -m pip install flask
+      - name: Run Python
+        run: python app.py
+      - name: Check GET /tasks
+        if: inputs.check_api || github.event_name == 'schedule'
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from tempfile import TemporaryDirectory
+          from app import create_app
+          with TemporaryDirectory() as tmp:
+              root = Path(tmp)
+              app = create_app(root / 'tasks.db', root / 'tasks.json')
+              result = app.test_client().get('/tasks')
+              print('GET /tasks', result.status_code, result.json)
+              assert result.status_code == 200 and result.json == []
+          PY
+      - name: Explain skipped API check
+        if: github.event_name == 'workflow_dispatch' && !inputs.check_api
+        run: echo 'API check was disabled for this run'
+  summary:
+    needs: program
+    runs-on: ubuntu-latest
+    steps:
+      - name: Record result
+        run: echo "Flask application passed ($GITHUB_EVENT_NAME)" >> "$GITHUB_STEP_SUMMARY"
